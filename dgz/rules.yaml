@@ -1,0 +1,863 @@
+# The lint rule catalogue.
+#
+# dgz/lint.py reads this file for each rule's title and severity, and
+# `dgz rules --markdown` renders it as docs/lint-rules.md. Edit the prose here,
+# then regenerate the page:
+#
+#     dgz rules --markdown > docs/lint-rules.md
+#
+# tests/test_catalogue.py fails when the page and this file disagree, or when a
+# rule id here and the ids the code emits differ.
+
+title: Lint rules
+
+intro: >-
+  `dgz lint` reads an exported Guardian policy bundle (a `.policy` file or its
+  unzipped directory) and reports defects a policy can carry even while it
+  still imports, runs and submits without an error. Each rule below covers one
+  defect class: what the linter checks for, why it matters and how to fix it.
+
+  Most rules inspect only the bundle. A few need extra input, noted on their
+  "Evaluated by" line: `--documents` passes test documents or registry
+  payloads, `dgz hub` checks the payload a transformation produces, and one
+  rule can only be checked on a running Guardian instance.
+
+severities:
+  critical: >-
+    The policy can issue a quantity nobody can recompute, or a step of the
+    workflow fails outright.
+  high: >-
+    Data is lost or refused without an error, or a form cannot be completed as
+    the methodology intends.
+  medium: >-
+    The form or the calculation departs from the methodology, the registry
+    template or Guardian's published practice in a way a reviewer has to find
+    by hand.
+  low: >-
+    A review aid is missing.
+
+families:
+  - id: calculation
+    title: Calculation integrity
+    intro: >-
+      Rules on mathBlock and customLogicBlock code. They compare the formulas a
+      reviewer reads with the code that runs, and look for arithmetic that can
+      produce a number nobody can check.
+  - id: schema
+    title: Schema fields
+    intro: >-
+      Rules on the fields a policy collects and the documents it writes.
+  - id: registry
+    title: Registry documents and submission
+    intro: >-
+      Rules on policies that build a document for an external registry, such as
+      Verra's Project Hub. A registry accepts or refuses a submission based only
+      on the fields it checks, leaving much of the narrative document unchecked,
+      so these defects tend to surface late during review.
+  - id: practices
+    title: Guardian's published best practices
+    intro: >-
+      Guardian's documentation publishes methodology digitalisation best
+      practices (guardian.hedera.com, "Methodology Digitalization Best
+      Practices") without thresholds. These rules turn each practice into a
+      count, with thresholds calibrated against Verra's production policies
+      for VM0047 and VM0051. Those two policies are not published in the
+      Methodology Library, so the calibration figures cannot be reproduced from
+      public bundles, and the library's own VM0047 bundles produce different
+      counts. `dgz practices` prints the same counts side by side for any
+      bundles you pass.
+
+rules:
+  # ---- calculation integrity -------------------------------------------------
+  - id: C001
+    family: calculation
+    severity: critical
+    title: One constant, two values
+    checks: >-
+      Watched constants in the JavaScript of every customLogicBlock: the global
+      warming potentials of CH4 and N2O, the 44/12 carbon to CO2 ratio, buffer
+      and uncertainty percentages, a discount factor named DAF and a leakage
+      default. Reports any constant that takes more than one value across the
+      policy.
+    why: >-
+      The issued quantity then depends on which code path runs.
+    fix: >-
+      Define the constant once, as a schema field or a math block variable, and
+      read it everywhere.
+
+  - id: F001
+    family: calculation
+    severity: critical
+    title: mathBlock formulas produce no outputs
+    checks: >-
+      mathBlocks that declare formulas but no outputs.
+    why: >-
+      Without declared outputs, a block's formulas take no part in the
+      calculation, so what a reviewer reads and what actually runs are separate
+      artefacts.
+    fix: >-
+      Declare the block's outputs, or remove the formulas.
+
+  - id: F002
+    family: calculation
+    severity: high
+    title: Formula definition duplicated across blocks
+    checks: >-
+      Formula bodies that appear more than once across the policy's mathBlocks.
+    why: >-
+      A correction has to be made in each copy. A copy that is missed diverges
+      without an error.
+    fix: >-
+      Keep each formula in one block and pass its result to the others.
+
+  - id: F003
+    family: calculation
+    severity: critical
+    title: Two definitions of the same equation disagree
+    checks: >-
+      A formula name that has different bodies in different mathBlocks.
+    why: >-
+      The policy bundle alone cannot show which form of the equation the
+      standard approved.
+    fix: >-
+      Reconcile the bodies against the methodology and keep one.
+
+  - id: F004
+    family: calculation
+    severity: critical
+    title: Declared formulas and executed code disagree
+    checks: >-
+      Mismatches between each mathBlock's declared formulas and its code. Code
+      that calls `EQ()` with a formula the block does not declare is critical.
+      An equation number documented only by a formula without parameters is high.
+      An executable formula that nothing calls is medium.
+    why: >-
+      The formulas are what a reviewer reads and the code is what runs. When
+      the two drift, the reviewed artefact no longer describes the calculation,
+      and calling an undeclared formula throws an error when its branch runs.
+    fix: >-
+      Give every documented equation an executable formula, call it from the
+      code, and remove formulas the code never calls.
+
+  - id: L001
+    family: calculation
+    severity: high
+    title: JavaScript logic dwarfs the declared math formulas
+    checks: >-
+      customLogicBlock JavaScript that is longer than 20,000 characters and more
+      than three times the size of the policy's declared math payload.
+    why: >-
+      Reviewing the declared formulas then covers only a small share of the
+      calculation.
+    fix: >-
+      Move the arithmetic into mathBlock formulas and keep the JavaScript for
+      data handling.
+
+  - id: E001
+    family: calculation
+    severity: critical
+    title: Calculation block can sign a non-finite number
+    checks: >-
+      customLogicBlocks of 400 characters or more that divide at least three
+      times and never call isFinite, isNaN or a safeDiv helper. Comments,
+      strings and regular expression literals are excluded before division
+      operators are counted.
+    why: >-
+      customLogicBlock suppresses runtime exceptions, so a NaN or Infinity is
+      written into the signed credential without an error.
+    fix: >-
+      Test each result with Number.isFinite before calling done(), or divide
+      through a helper that checks the result.
+
+  - id: M001
+    family: calculation
+    severity: critical
+    title: A math formula references a symbol the engine cannot resolve
+    checks: >-
+      Names written as `\mathrm{...}`, `\operatorname{...}` or `\mathit{...}`
+      in a formula body that are not one of the formula's parameters, a
+      declared variable, another formula, a name bound by a lambda, a Guardian
+      math builtin or a compute engine function.
+    why: >-
+      MathEngine.validate() refuses the whole block when any name is
+      unresolved. The worker then throws "Invalid block config", so no formula
+      in the block runs, not just the one with the unknown name.
+    fix: >-
+      Declare the symbol as a variable or a formula, or correct the name.
+      Lookup, LookupTwo, LookupMin, LookupMax and EqualString need Guardian
+      3.6.0 or later.
+
+  - id: V001
+    family: calculation
+    severity: high
+    title: A variable exists only to make an unresolvable formula validate
+    checks: >-
+      Three or more one-letter or two-letter variables in a mathBlock that
+      neither an executable formula body nor the block's code refers to.
+    why: >-
+      A documentation formula written in published notation parses into single
+      letters, and declaring each one as a variable makes validation pass. Those
+      variables compute nothing, look like real data bindings, and capture any
+      bare letter a later formula uses.
+    fix: >-
+      Write documentation formulas with `\mathrm{}` names, or move them to the
+      field descriptions, and delete the padding variables.
+
+  - id: K001
+    family: calculation
+    severity: high
+    title: A methodology parameter is hardcoded as a literal
+    checks: >-
+      Numeric literals in the argument list of an `EQ()` call, other than 0 to
+      12, 24, 60, 100, 365, 1000 and 3600, which are identities, indices and
+      unit conversions.
+    why: >-
+      A constant passed straight into an equation is a value nobody can change
+      and nobody can review. Where the methodology lets a developer replace a
+      default with their own value, the literal removes that option.
+    fix: >-
+      Make the value a schema field that carries the methodology default.
+
+  - id: Z001
+    family: calculation
+    severity: high
+    title: A required input falls back to zero
+    checks: >-
+      Calls to firstNumber, firstValue, coalesce or num with three or more
+      candidate arguments whose last candidate is a literal 0.
+    why: >-
+      A missing input becomes a computed zero with no error. A zero emission
+      term can then yield a larger emission reduction than the project earned.
+    fix: >-
+      Raise an error, or record a gap on the document, when no candidate holds
+      a value.
+
+  - id: B001
+    family: calculation
+    severity: medium
+    title: An applicability condition is collected and never used
+    checks: >-
+      `cond_N_N` fields whose title or description offers another way of
+      producing the numbers ("in lieu of", sampling, extrapolation, an
+      exemption and similar wording), and whose key does not appear in any
+      block's code.
+    why: >-
+      A developer can select that pathway on the form, yet the calculation
+      proceeds as though the claim had not been made.
+    fix: >-
+      Read the field in the calculation and branch on it, or remove the option
+      from the form.
+
+  - id: D001
+    family: calculation
+    severity: high
+    title: The same helper is copied into more than one block
+    checks: >-
+      Named JavaScript functions of 300 characters or more that are
+      byte-identical in two or more blocks.
+    why: >-
+      Every correction has to be made in each copy. A copy that is missed still
+      parses, still runs and gives a different answer.
+    fix: >-
+      Keep the helper in one block, or generate the copies from one source and
+      check they agree.
+
+  - id: R001
+    family: calculation
+    severity: critical
+    title: Result cannot be recomputed from its own record
+    evaluated_by: "`dgz lint --documents`"
+    checks: >-
+      Result documents passed with `--documents` that populate fewer than a
+      fifth (or fewer than three) of the input properties declared by their
+      schema.
+    why: >-
+      The record asserts a result that nobody can recompute from it.
+    fix: >-
+      Write the inputs the calculation used into the result document.
+
+  # ---- schema fields -----------------------------------------------------------
+  - id: U001
+    family: schema
+    severity: high
+    title: Numeric field carries no unit
+    checks: >-
+      number and integer fields with no unit, unitSystem or units, and no
+      prefix or postfix field type carrying the unit text.
+    why: >-
+      A quantity without a declared unit cannot be validated, converted between
+      systems or compared with a published default.
+    fix: >-
+      Use Guardian's postfix (or prefix) field type with the unit.
+
+  - id: S001
+    family: schema
+    severity: high
+    title: Calculation writes a field the schema does not declare
+    checks: >-
+      Assignments in a customLogicBlock to `cs.`, `credentialSubject.`,
+      `subject.`, `result.` or `out.` paths that the block's output schema does
+      not declare.
+    why: >-
+      Guardian sets additionalProperties to false on every schema, so a
+      document carrying an undeclared field is refused at submission without
+      reporting an error.
+    fix: >-
+      Add the field to the output schema, or stop writing it.
+
+  - id: A001
+    family: schema
+    severity: medium
+    title: Two field keys for one concept
+    checks: >-
+      Two or more field keys in the same schema whose titles are identical and
+      at least eight characters long.
+    why: >-
+      Two keys for one quantity split the supporting evidence and can leave the
+      calculation reading a name the schema does not accept.
+    fix: >-
+      Keep one key and remap the code that reads the other.
+
+  - id: P001
+    family: schema
+    severity: low
+    title: Schema field has no methodology reference
+    checks: >-
+      Numeric fields whose description and `$comment` cite no equation,
+      section, annex or paragraph.
+    why: >-
+      Without a reference to the methodology text, a reviewer cannot confirm
+      that the field is the parameter the methodology defines.
+    fix: >-
+      Cite the equation or section in the field description.
+
+  # ---- registry documents and submission ---------------------------------------
+  - id: X001
+    family: registry
+    severity: critical
+    title: External submission payload will be rejected
+    checks: >-
+      Blocks that build a Project Hub payload, identified by code referencing
+      calculationInputs, methodologyTemplate or projectSubmissionStatus.
+      Critical findings are a VMD0055 `csv_url` built without one of the
+      module's twenty tables, and integratedModules gated on a referenceCode
+      that no document passed with `--documents` declares. High findings are a
+      literal null written to monitoringPeriod, baselineValidityPeriod or
+      sampleStratificationMap, a calculation year fixed at 365 days next to a
+      vintage split, and (on documents passed with `--documents`) one-year
+      period rows that do not end one day before the same date a year later.
+    why: >-
+      Most checks correspond to an error the Project Hub calculation engine
+      returns for a payload of that shape. For the 365-day year, the defect
+      shifts issuance between adjacent vintages in a leap year.
+    fix: >-
+      Build every table the module reads. Declare modules unconditionally or
+      make sure the referenceCode condition can be met. Send empty strings or
+      omit keys instead of writing null, and compute period ends from dates
+      rather than day counts.
+
+  - id: N001
+    family: registry
+    severity: high
+    title: A non-ASCII character in a key sent to an external registry
+    checks: >-
+      Quoted object keys containing a non-ASCII character (after decoding
+      `\uXXXX` escapes) in blocks whose code builds a CSV for a registry.
+    why: >-
+      Project Hub transliterates such a key on save and stores the value as 0:
+      a column sent as ΔCOLB,t is stored as deltaCOLB,t with its numbers
+      replaced, and the calculation engine reports the column as empty. The
+      submission still returns 200.
+    fix: >-
+      Spell the key in ASCII, the way the registry stores it.
+
+  - id: H001
+    family: registry
+    severity: critical
+    title: Transformation writes a registry field belonging to another methodology
+    checks: >-
+      Mapping rules (`hub: '...'`) in a transformationUIAddon whose registry
+      path carries a methodology code (VMnnnn, VMDnnnn, VMRnnnn, AMnnnn) that
+      is not the policy's own. The policy's own codes come from its name and
+      description, the methodologyTemplate and integratedModules values its
+      transformation hardcodes, and the tools it includes.
+    why: >-
+      A policy cloned from another methodology keeps its parent's registry
+      mapping. Because otherJsonContents is not validated, the registry
+      accepts those fields, leaving the document carrying another
+      methodology's questions.
+    fix: >-
+      Remove the rules or remap them to this methodology's registry fields.
+
+  - id: H002
+    family: registry
+    severity: critical
+    title: A string method runs before the undefined guard in a transformation
+    checks: >-
+      `value = value.toLowerCase()` (or toUpperCase, trim, split, replace,
+      charAt, slice) in a transformation, with no undefined check in the twelve
+      lines above it and an `if (value === undefined) continue` in the twenty
+      lines below it.
+    why: >-
+      When a transformation throws an error, Guardian shows a toast and leaves
+      the form unsubmitted, so leaving one optional source field blank loses
+      the whole document.
+    fix: >-
+      Move the string method call below the undefined guard.
+
+  - id: H003
+    family: registry
+    severity: high
+    title: A mapping rule reads a Guardian path the schema does not define
+    checks: >-
+      `guardian: '...'` paths in mapping rules that do not exist under any
+      document root. A document root is a schema with otherJsonContents and
+      calculationInputs, or with more than one `*_project_description` or
+      `*_monitoring_report` property.
+    why: >-
+      getByPath returns undefined, the rule is skipped, and the registry
+      receives a blank field. The submission returns 200 and the calculation
+      is unaffected, because it reads calculationInputs while the missing
+      field sits in otherJsonContents.
+    fix: >-
+      Correct the path to one the schema defines.
+
+  - id: H004
+    family: registry
+    severity: high
+    title: A module's parameter set is duplicated under a second module tag
+    checks: >-
+      Module segments under a document root (for example vmd0003) where at
+      least 90 percent of the field paths also appear under another module
+      segment (for example vmd0055), with at least 20 shared paths.
+    why: >-
+      The developer is asked for each value twice, and the registry template
+      has a node for only one of the two modules.
+    fix: >-
+      Remove the copy and keep the module the registry template names.
+
+  - id: H005
+    family: registry
+    severity: medium
+    title: A parameter symbol carries its subscript as a literal underscore
+    checks: >-
+      Labels in visible schemas with a one-letter base followed by an
+      underscore (C_AB, A_i) or a short base followed by an underscore and a
+      capital letter (APA_Udef, AD_PA). Reported when four or more appear,
+      excluding common abbreviations such as GWP, ID, URL and CSV.
+    why: >-
+      Project Hub typesets the symbol with its subscript
+      (C<sub>AB_tree,i</sub>), while Guardian shows one flat string,
+      C_AB_tree,i, so a validator comparing the two transliterates every symbol
+      by hand. Underscores inside the subscript, as in CAB_tree,i, are correct
+      and are not flagged.
+    fix: >-
+      Write the symbol as the registry does, without the underscore between
+      base and subscript.
+
+  - id: H006
+    family: registry
+    severity: medium
+    title: Description, unit and equation are merged into one label
+    checks: >-
+      Field descriptions that carry two or more of "Data / Parameter:",
+      "Data unit:" and "Equation(s):".
+    why: >-
+      The registry keeps these as separate cells. The unit constrains the
+      answer and the equation reference is an input, not help text. When they
+      are merged into one paragraph, none of them can be read back, validated
+      or mapped.
+    fix: >-
+      Split the label into separate fields.
+
+  - id: H007
+    family: registry
+    severity: medium
+    title: A section number does not extend its parent's number
+    checks: >-
+      Numbered labels under a document root that are nested inside a numbered
+      section whose number they do not extend, such as 3.3.2 inside 5.
+    why: >-
+      Numbering is how a validator finds a clause in the registry's template.
+      A number that does not extend its parent's number makes the form
+      disagree with the document it reproduces.
+    fix: >-
+      Renumber the field to extend its parent's number, or move it.
+
+  - id: H008
+    family: registry
+    severity: critical
+    title: Sibling arrays joined on a shared key do not cover the same rows
+    evaluated_by: "`dgz hub --reference-payload`"
+    checks: >-
+      Sibling arrays of objects in a registry payload that share a row key (a
+      scalar field present and distinct in every row) and disagree on which
+      key values exist. When given a reference payload known to calculate,
+      reports only the arrays that are missing rows where the reference is
+      complete.
+    why: >-
+      A registry that models one table as several parallel arrays joins them
+      back on the shared key, and JSON Schema cannot express that join. An
+      array missing a key value is still well formed and passes validation.
+      The missing row becomes a missing value in the registry's merge, and the
+      calculation can report success while every result is 0.
+    fix: >-
+      Supply a row for every key value in every sibling array.
+
+  - id: H009
+    family: registry
+    severity: high
+    title: A role's grid filters on an assignment nothing ever makes
+    evaluated_by: "a running Guardian instance (`gdn policy visibility`)"
+    checks: >-
+      Document grids scoped with onlyAssignDocuments for a schema that no block
+      ever assigns to the viewer. This cannot be determined from the policy
+      bundle alone, because a working grid has the same structure. Instead,
+      gdn reads every grid as every role after a lifecycle run and reports the
+      grids that only some roles can see.
+    why: >-
+      The grid returns 200 with an empty list, which looks identical to a
+      project with no documents yet. As a result, a role cannot see documents
+      written about its own project.
+    fix: >-
+      Assign the documents to the role that needs them, or drop
+      onlyAssignDocuments from that grid.
+
+  - id: H010
+    family: registry
+    severity: medium
+    title: A section renders out of its numbered order
+    checks: >-
+      Numbered sibling fields in a visible schema whose rendered order does
+      not match their numeric order. Guardian renders fields with an absent
+      orderPosition or an orderPosition of 0 first, in property order, then
+      the rest sorted by orderPosition.
+    why: >-
+      The form shows sections in an order that does not match the registry
+      template, and correcting the section numbers does not reorder them.
+    fix: >-
+      Set orderPosition to follow the section numbers. An orderPosition of 0
+      counts as unset.
+
+  - id: H011
+    family: registry
+    severity: medium
+    title: Most of a registry-bound document is required
+    checks: >-
+      Document roots and `*_project_description` or `*_monitoring_report`
+      sub-documents where the share of required answerable fields (excluding
+      hidden fields) exceeds `--required-max`, which is 25 percent by default.
+    why: >-
+      A registry template spans every methodology on its standard and hides
+      what does not apply with visibility logic that Guardian schemas do not
+      have. A required field a project cannot answer blocks the whole
+      submission. Verra's guidance for Project Hub policies is to make fields
+      optional and let the developer answer what applies.
+    fix: >-
+      Make fields optional unless the policy's own calculation needs them.
+
+  - id: H012
+    family: registry
+    severity: medium
+    title: Continent, country or state collected without Guardian's geo field types
+    checks: >-
+      Fields in visible schemas whose key ends in continent, country,
+      countryarea, state, stateprovince or province, whose short label is not a
+      question, and whose field type is not the matching geo type.
+    why: >-
+      Guardian 3.7 checks continent, country and state values against each
+      other on the server. Free text or a generic enum is not checked, and a
+      registry that validates the three together refuses the document later.
+    fix: >-
+      Use Guardian's continent, country and state field types.
+
+  - id: H013
+    family: registry
+    severity: low
+    title: Field titles are spreadsheet cell names
+    checks: >-
+      Field titles that look like spreadsheet cell names, such as G5 or AA12,
+      reported once per schema.
+    why: >-
+      Guardian shows the title in document views, the schema tree and exported
+      credentials, which then show "G12" instead of the question. BP006 reports
+      the subset with no description at a higher severity.
+    fix: >-
+      Put the question in the title and keep the cell reference in the
+      description or `$comment`.
+
+  - id: H014
+    family: registry
+    severity: high
+    title: A transformation writes a path naming another methodology or its concepts
+    checks: >-
+      Path literals starting with otherJsonContents or calculationInputs in a
+      transformation, excluding comments, with a whole segment that names
+      another methodology's code or one of its concepts (for VM0047: census,
+      areabased, deltacwp, performancebenchmark, stockingindex). Project Hub
+      control ids that embed a methodology code are not segments and are
+      ignored.
+    why: >-
+      H001 reads only the mapping table, so it misses writes made in code and
+      keys that name another methodology's concepts rather than its code.
+      `dgz hub` runs the same check on the produced payload.
+    fix: >-
+      Remove the writes or remap them to this methodology's fields.
+
+  - id: H015
+    family: registry
+    severity: high
+    title: An array's items contain nested arrays
+    checks: >-
+      Visible array fields whose item schema reaches another array through
+      object sub-schemas, at any depth.
+    why: >-
+      Guardian 3.7.0's form builder freezes the browser for minutes on this
+      schema shape. Nothing in the schema is invalid, so the first symptom is
+      a developer's frozen tab.
+    fix: >-
+      Flatten the inner arrays, for example into one row per combination, or
+      hide the outer array if the policy fills it.
+
+  - id: H016
+    family: registry
+    severity: high
+    title: A field a user should see is readOnly, so Guardian never renders it
+    checks: >-
+      Fields in visible schemas with `readOnly: true`, other than Guardian's
+      system keys.
+    why: >-
+      Guardian drops readOnly properties when it parses a schema for display,
+      unless system fields are requested. The keyword is meant for policyId and
+      ref. As a result, the field disappears from both the form and the
+      document view.
+    fix: >-
+      Use autocalculate for a computed value, or `$comment.hidden` for a value
+      the policy fills (hidden on the form, shown on the document). If the user
+      fills it, drop readOnly.
+
+  - id: H017
+    family: registry
+    severity: medium
+    title: A section number appears only on a heading, which the document view drops
+    checks: >-
+      Help Text headings (type null) that start with a section number not
+      carried by any value field in the same schema.
+    why: >-
+      Guardian's document view renders a field only when it holds a value. A
+      heading holds no value, so its section number appears on the form and
+      disappears from the submitted document.
+    fix: >-
+      Put the section number in the label of a field that holds a value.
+
+  - id: H018
+    family: registry
+    severity: low
+    title: Help text is written into the field's label
+    checks: >-
+      Labels made of a short line followed by 80 or more characters of
+      instructions (Provide, Describe, Include and similar), or a question
+      followed by instructions. A field with a `<key>_help` sibling is skipped.
+      Reported once per schema.
+    why: >-
+      The form shows a paragraph where the question should be, and the
+      document view repeats the instructions above every answer.
+    fix: >-
+      Move the instructions into a Help Text field above it and keep the label
+      short.
+
+  - id: H019
+    family: registry
+    severity: high
+    title: A cross-document check refuses documents it should accept
+    checks: >-
+      documentValidatorBlock sourceValidations that filter source documents on
+      a free-text field (a string with no enum, format, pattern or maxLength
+      under 100), or that use an `in` or `not_in` condition on a field that can
+      be absent.
+    why: >-
+      sourceValidations finds source documents through the record's field
+      cache, which caches a text value only if it is under 100 characters. A
+      filter on a longer value matches nothing and refuses every document ("No
+      source documents matched filter(s)"). On Guardian 3.7.1-rc an `in`
+      condition whose two sides are both absent fails ("Value null is not in
+      [null]").
+    fix: >-
+      Filter on an identifier or an enum, and use `equal`, which passes when
+      both sides are absent.
+
+  - id: H020
+    family: registry
+    severity: medium
+    title: A monitoring report is not checked against its project description
+    checks: >-
+      Policies that request both a monitoring report and a project description
+      and have no documentValidatorBlock whose sourceValidations compare the
+      report with the description.
+    why: >-
+      Nothing blocks a monitoring report whose crediting period, start date,
+      standard version or project instances differ from its project
+      description, leaving a validator to find the mismatch by hand.
+    fix: >-
+      Add a documentValidatorBlock with sourceValidations comparing the
+      monitoring report against the project description (Guardian 3.7.1).
+
+  - id: H021
+    family: registry
+    severity: high
+    title: A test document carries a date that does not exist
+    evaluated_by: "`dgz lint --documents`"
+    checks: >-
+      Strings shaped like ISO dates in documents passed with `--documents`
+      that name a day that does not exist, such as 2030-02-29.
+    why: >-
+      The string is well formed, so a validator run without JSON Schema format
+      checks accepts it. Guardian checks formats and refuses the whole
+      document.
+    fix: >-
+      Correct the date in the test document, and parse dates from text with a
+      calendar-aware function.
+
+  - id: H022
+    family: registry
+    severity: high
+    title: An answer is not one of the registry form's options
+    evaluated_by: "`dgz hub --spec`"
+    checks: >-
+      Values in a registry payload under radio button, dropdown, crediting
+      period and radio-with-text controls that do not match any of the
+      control's option keys in the record's UI spec. A difference only in case
+      is flagged as such.
+    why: >-
+      A registry stores an option's key, and its form shows the option whose
+      key matches. A value with the right meaning in the wrong case appears
+      unanswered, and conditional questions keyed on it never open. Project
+      Hub's keys differ by control: "yes" and "no" on a radio button, "Yes" and
+      "No" on radio-with-text.
+    fix: >-
+      Map each answer to the control's exact option key.
+
+  - id: H023
+    family: registry
+    severity: medium
+    title: A registry submission chain makes a second signed request
+    checks: >-
+      Blocks with two or more httpRequestUIAddon children that use bearer token
+      authentication with an authentication URL and client id.
+    why: >-
+      Guardian's httpRequestUIAddon signs in afresh for every request, with no
+      silent token reuse. The first sign-in popup opens from the user's click.
+      The next popup opens after the first response, outside the user's click,
+      so the browser's popup blocker stops it and the chain stalls halfway
+      with no error shown.
+    fix: >-
+      Make one signed request per user click where the registry allows it.
+      Otherwise users must allow popups for the Guardian site.
+
+  # ---- Guardian's published best practices -------------------------------------
+  - id: BP001
+    family: practices
+    severity: high
+    title: No document validator block, so nothing checks one report against another
+    checks: >-
+      Policies with two or more report schemas (named as a project
+      description, PDD, monitoring, validation or verification report) and no
+      documentValidatorBlock.
+    why: >-
+      Guardian's best practices call for documentValidatorBlock to keep
+      reports consistent, for example ensuring a monitoring report's project
+      start date matches the project description. Without one, a monitoring
+      report that contradicts its project description is accepted.
+    fix: >-
+      Add documentValidatorBlocks to check the fields that reports must share.
+
+  - id: BP002
+    family: practices
+    severity: high
+    title: The form shows every field to every project
+    checks: >-
+      Bundles with 200 or more fields where fewer than 2.8 percent are
+      conditionally hidden. Verra's production VM0047 policy hides 5.6 percent
+      and its VM0051 policy hides 9.3 percent. The threshold is half the lower
+      figure.
+    why: >-
+      Cross-schema conditions exist so that a developer sees only the fields
+      their project needs. A form that hides almost nothing asks every project
+      every question.
+    fix: >-
+      Add conditions that hide the fields a project's choices rule out.
+
+  - id: BP003
+    family: practices
+    severity: medium
+    title: Calculations are written outside the Math Block
+    checks: >-
+      Policies that declare no mathBlock formula anywhere and have a
+      customLogicBlock with 20 or more multiplications or divisions between
+      identifiers.
+    why: >-
+      Guardian's best practices put calculations in the Math Block so that the
+      arithmetic a validator reviews is the arithmetic that runs. Numbers
+      computed in procedural code with no declared formula can be inspected
+      only by reading the code.
+    fix: >-
+      Move the equations into mathBlock formulas.
+
+  - id: BP004
+    family: practices
+    severity: medium
+    title: Coordinates are collected as loose numbers rather than a geo field
+    checks: >-
+      Numeric fields whose key names a latitude or longitude, in a policy that
+      never uses Guardian's geo field type.
+    why: >-
+      The geo field type validates that coordinates are well formed and agree
+      with the country and state. Bare numbers accept a project in the sea.
+    fix: >-
+      Collect locations with the geo field type.
+
+  - id: BP005
+    family: practices
+    severity: medium
+    title: Multi-instance projects have no instance link
+    checks: >-
+      Policies with 20 or more repeating tables (arrays of objects) and no
+      field named instanceId, projectInstance, instanceName, calculationUnit or
+      unitName.
+    why: >-
+      Where a project declares several instances (locations, units, cohorts),
+      later fields that need an instance name should offer the ones already
+      named. Without a link field the name is retyped in each report, and a
+      typo splits one instance into two.
+    fix: >-
+      Add an instance link field and reference it from repeating tables.
+
+  - id: BP006
+    family: practices
+    severity: medium
+    title: A field titled after a spreadsheet cell carries no question
+    checks: >-
+      Fields titled with a spreadsheet cell name, such as G12, that have no
+      description.
+    why: >-
+      Cell-name titles are Verra's house convention (Verra's production
+      VM0047 policy uses them on 98 percent of its fields) and work because the
+      description carries the question. A cell-named field without a
+      description gives the user no question to answer.
+    fix: >-
+      Write the question in the description.
+
+  - id: BP007
+    family: practices
+    severity: medium
+    title: The same data point is collected twice
+    checks: >-
+      Five or more writable field keys that appear on both a project
+      description schema and a monitoring report schema.
+    why: >-
+      Guardian's best practices ask for a data point to be entered once and
+      reused. Keeping the same writable key on both documents lets the two
+      values disagree, with nothing to reconcile them.
+    fix: >-
+      Collect the value once and have the policy fill the later copy from it
+      (autocalculate or `$comment.hidden`).
