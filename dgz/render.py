@@ -212,6 +212,11 @@ def run(
             section = ref
         elif found is not None:
             page = found + (1 - base)
+        elif not os.path.exists(pkg.path("registry", "equations.yaml")):
+            raise RenderError(
+                "registry/equations.yaml does not exist yet; run `dgz extract` first, "
+                "or give --section or --page instead"
+            )
         else:
             raise RenderError(
                 "equation %r is not in registry/equations.yaml; "

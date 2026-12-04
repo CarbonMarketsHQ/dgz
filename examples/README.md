@@ -33,14 +33,16 @@ uv run dgz sync examples/mecd-v2.0 --bundle examples/mecd-v2.0/bundle/MECD-v2.0.
 uv run dgz calc examples/mecd-v2.0
 uv run dgz parity examples/mecd-v2.0
 uv run dgz lint examples/mecd-v2.0/bundle/MECD-v2.0.policy
-uv run dgz render examples/mecd-v2.0 --equation 1
+uv run dgz render examples/mecd-v2.0 --page 28
 ```
 
 In this sequence, `calc` runs both fixtures through the Python engine, and `parity` runs them
 through both the engine and the published policy's `pp_er_calcs` block, where the two agree on
 `be_y`, `ae_y`, `le_y` and `er_y`. Running `lint` on the published bundle lists 21 findings, one
 of them critical. Each rule is explained in `docs/lint-rules.md`. The `render` command needs
-`pdftoppm`.
+`pdftoppm` and writes page 28 of the methodology to `rendered/page-28.png`. To render by
+equation number with `--equation`, run `extract` first, because the equation's page comes from
+`registry/equations.yaml`.
 
 ### Stages that need a model key
 

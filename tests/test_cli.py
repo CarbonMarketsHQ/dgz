@@ -179,3 +179,16 @@ def test_run_stops_at_the_first_failed_gate(tmp_path, capsys):
     assert "schemas" not in stages
     run = json.loads((pkg / "reports" / "run.json").read_text(encoding="utf-8"))
     assert run["totals"]["fixtures"] == 1
+
+
+def test_render_by_equation_asks_for_extract_when_there_is_no_registry(tmp_path, capsys):
+    pkg = tmp_path / "pkg"
+    (pkg / "parsed").mkdir(parents=True)
+    (pkg / "source").mkdir()
+    (pkg / "source" / "method.pdf").write_bytes(b"%PDF-1.4\n")
+    index = {"documents": [{"id": "method", "file": "method.pdf", "role": "methodology"}]}
+    (pkg / "parsed" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    assert cli.main(["render", str(pkg), "--equation", "1"]) == 1
+    out = capsys.readouterr().out
+    assert "run `dgz extract` first" in out
+    assert not (pkg / "rendered").exists()
