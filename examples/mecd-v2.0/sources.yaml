@@ -1,0 +1,20 @@
+# Public inputs for the MECD v2.0 example. Fetch them with:
+#
+#     dgz fetch examples/mecd-v2.0
+#
+# Neither file is copied into this repository. Each is downloaded from its
+# publisher and checked against the SHA-256 below, which pins the exact version
+# the example was built and tested against.
+
+sources:
+  # Gold Standard, "Methodology for Metered & Measured Energy Cooking Devices",
+  # version 2.0 (431_V2.0_PAA-M400-09_MECD), 83 pages.
+  - dest: source/431_V2.0_PAA-M400-09_MECD.pdf
+    url: https://globalgoals.goldstandard.org/standards/431_V2.0_PAA-M400-09_MECD.pdf
+    sha256: aeef56942df6439a34db5ab311ead26d32f8963618468c62f26e75b150555bcf
+
+  # The MECD v2.0 policy in the Guardian Methodology Library (hashgraph/guardian,
+  # Apache-2.0), pinned to commit f9ad05fdc3afb0efef0f4ed2e59457ccb4ea4f0b.
+  - dest: bundle/MECD-v2.0.policy
+    url: https://raw.githubusercontent.com/hashgraph/guardian/f9ad05fdc3afb0efef0f4ed2e59457ccb4ea4f0b/Methodology%20Library/Gold%20Standard/Metered%20Energy%20Cooking/MECD%20v2.0/MECD-v2.0.policy
+    sha256: d7841a92a50d602e216edb41b95a1354c548740782ddadbe927b26cf1d0030e7

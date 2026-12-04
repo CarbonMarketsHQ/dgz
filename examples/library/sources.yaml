@@ -1,0 +1,20 @@
+# Published policy bundles from the Guardian Methodology Library
+# (hashgraph/guardian, Apache-2.0), pinned to commit
+# f9ad05fdc3afb0efef0f4ed2e59457ccb4ea4f0b. They are references for
+# `dgz lint`, `dgz practices --baseline` and `dgz tree --diff`, and the inputs of
+# the opt-in integration tests (DGZ_TEST_LIBRARY=1). Fetch them with:
+#
+#     dgz fetch examples/library
+
+sources:
+  - dest: MECD-v2.0.policy
+    url: https://raw.githubusercontent.com/hashgraph/guardian/f9ad05fdc3afb0efef0f4ed2e59457ccb4ea4f0b/Methodology%20Library/Gold%20Standard/Metered%20Energy%20Cooking/MECD%20v2.0/MECD-v2.0.policy
+    sha256: d7841a92a50d602e216edb41b95a1354c548740782ddadbe927b26cf1d0030e7
+
+  - dest: VM0047_1.1.policy
+    url: https://raw.githubusercontent.com/hashgraph/guardian/f9ad05fdc3afb0efef0f4ed2e59457ccb4ea4f0b/Methodology%20Library/DLT%20Earth%20Methodology%20Bounty%20Program/VM0047%20V1.1/VM0047_1.1.policy
+    sha256: 4a5536ceca82c7c8b5031f7420a5580843f66f61698e87552bfbefe7386ad4c1
+
+  - dest: Verra_ARR.policy
+    url: https://raw.githubusercontent.com/hashgraph/guardian/f9ad05fdc3afb0efef0f4ed2e59457ccb4ea4f0b/Methodology%20Library/Verra/Verified%20Carbon%20Standard%20(VCS)/VM0047/Verra%20ARR.policy
+    sha256: 4f711fe3adc5c7c6951408e17a59cd2c7cb96319ea2a9963076c9e49a2b50681

@@ -1,0 +1,74 @@
+{
+ "_label": "Synthetic: Method 1 (WBT), metered electric cookstoves",
+ "_synthetic": "SYNTHETIC. Every value in this fixture is invented to exercise the calculation. It describes no real project.",
+ "_compare": [
+  "be_y",
+  "ae_y",
+  "le_y",
+  "er_y"
+ ],
+ "monitoring_period": {
+  "from": "2027-01-01",
+  "to": "2027-12-31"
+ },
+ "methodology_method": "method_1_wbt",
+ "transition_mode": "new_activity",
+ "project_fuel": "Electricity",
+ "leakage_option": "default_2pct",
+ "case1": {
+  "baseline_precision_met": true,
+  "baseline_emission_case_common_values": [
+   {
+    "fuel_type": "Wood",
+    "fuel_group": "Non-renewable biomass",
+    "apply_fNRB": true,
+    "prop_i_j": 0.7,
+    "ef_b_i_co2": 112,
+    "ef_b_i_non_co2": 9.5,
+    "uef_b_i": 1.0,
+    "fnrb_i_y": 0.3,
+    "ncv_b_i": 0.0156,
+    "eta_b_i_j_mean": 0.12,
+    "eta_b_i_j_ub90": 0.13,
+    "dailyfuelUsageKg": 4.0
+   },
+   {
+    "fuel_type": "LPG",
+    "fuel_group": "Fossil fuel",
+    "apply_fNRB": false,
+    "prop_i_j": 0.3,
+    "ef_b_i_co2": 63.1,
+    "ef_b_i_non_co2": 0.9,
+    "uef_b_i": 5.0,
+    "fnrb_i_y": 1.0,
+    "ncv_b_i": 0.0473,
+    "eta_b_i_j_mean": 0.55,
+    "eta_b_i_j_ub90": 0.57,
+    "dailyfuelUsageKg": 0.2
+   }
+  ],
+  "n_users_y": 4000,
+  "p_cap": 0.005
+ },
+ "project_emission_electricity": {
+  "mwhToTjConversionFactor_electricity": 0.0036,
+  "no_of_days_per_year": 365,
+  "EFel_y": 0.5,
+  "TDL_j_y": 0.1,
+  "EGp_d_y": 300.0,
+  "meter_mpe_pct": 1.0,
+  "energy_efficiency_pd_ηp_d_y": 0.9
+ },
+ "leakage_emission": {
+  "n_disseminated_y": 1000,
+  "leakage_option": "default_2pct"
+ },
+ "performance_monitoring_summary": {
+  "last_performance_test_date": "2026-11-01",
+  "next_retest_due_date": "2028-10-31"
+ },
+ "baseline_consistency_check": {
+  "pdd_prop_value": 0.7,
+  "survey_prop_value": 0.7
+ }
+}

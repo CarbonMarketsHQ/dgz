@@ -1,0 +1,9 @@
+# Fetched by `dgz fetch` (see sources.yaml) or written by the pipeline.
+source/
+bundle/
+parsed/
+registry/
+reports/
+schemas/
+policy/
+rendered/
