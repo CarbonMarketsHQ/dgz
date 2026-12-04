@@ -74,7 +74,7 @@ wheels = [
 [[package]]
 name = "guardian-gdn"
 version = "0.2.0"
-source = { git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fgdn-cli#71e031fa4957ec86c56fce2b98a77d007cd963fd" }
+source = { git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fgdn-cli#e8c718f1e8c8c8b8326c8455d576933c8d6a6651" }
 
 [[package]]
 name = "iniconfig"
