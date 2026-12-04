@@ -1,0 +1,78 @@
+[project]
+name = "dgz"
+version = "0.1.0"
+description = "Methodology digitisation engine for Hedera Guardian: methodology PDF in, tested policy artefacts out, with a gate after each stage."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "CarbonMarketsHQ" }]
+requires-python = ">=3.8"
+keywords = ["guardian", "hedera", "mrv", "dmrv", "carbon-markets", "methodology", "policy-linter"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "PyYAML>=6.0",
+    "openpyxl>=3.1",
+    "pypdfium2>=4.0",
+]
+
+[project.optional-dependencies]
+guardian = [
+    "guardian-gdn @ git+https://github.com/gautamp8/guardian@feat/gdn-cli#subdirectory=gdn",
+]
+dev = [
+    "pytest>=7.4",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+dgz = "dgz.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/CarbonMarketsHQ/dgz"
+Documentation = "https://github.com/CarbonMarketsHQ/dgz/tree/main/docs"
+Issues = "https://github.com/CarbonMarketsHQ/dgz/issues"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["dgz"]
+
+[tool.hatch.build.targets.sdist]
+include = ["dgz", "tests", "examples", "docs", "skills", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md"]
+# Fetched inputs and pipeline outputs are never redistributed, even when they
+# are present in the working tree that builds the sdist.
+exclude = [
+    "examples/*/source", "examples/*/bundle", "examples/*/parsed", "examples/*/registry",
+    "examples/*/reports", "examples/*/schemas", "examples/*/policy", "examples/*/rendered",
+    "examples/**/*.policy", "**/__pycache__",
+]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "library: fetches public policy bundles from hashgraph/guardian's Methodology Library (opt in with DGZ_TEST_LIBRARY=1)",
+]
+
+[tool.ruff]
+target-version = "py38"
+line-length = 120
+extend-exclude = ["examples/*/parsed", "examples/*/bundle", "examples/*/source"]
+
+[tool.ruff.lint]
+# Pyflakes plus the pycodestyle error rules ruff enables by default. Widen this
+# only together with the fixes that make the code pass.
+select = ["E4", "E7", "E9", "F"]

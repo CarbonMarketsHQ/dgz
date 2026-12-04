@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Configuration holding keys: copy .dgz.env.example and keep the copy local
+.dgz.env
+.env
+.env.*
+!.dgz.env.example
+
+# Work packages created with `dgz init` under the default root
+/packages/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

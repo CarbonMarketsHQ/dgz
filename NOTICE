@@ -1,0 +1,23 @@
+dgz
+Copyright 2026 CarbonMarketsHQ
+
+This product is licensed under the Apache License, Version 2.0. See LICENSE.
+
+dgz runs, but does not include or redistribute, the following tools. Each is
+installed separately by the user and is governed by its own licence:
+
+  marker (marker_single)   GPL-3.0; its model weights carry separate terms.
+                           Optional PDF parser for the ingest stage.
+  poppler (pdftoppm)       GPL-2.0 or GPL-3.0. Used by `dgz render`.
+  Node.js                  MIT. Runs policy blocks in the parity stage and
+                           transformations in `dgz hub`.
+  gdn                      Optional extra `dgz[guardian]`, distributed from the
+                           hashgraph/guardian fork under Apache-2.0.
+
+Python dependencies installed with dgz (PyYAML, openpyxl, pypdfium2) are
+distributed under their own licences by their authors.
+
+The example in examples/mecd-v2.0 downloads two public documents at the user's
+request and does not redistribute them: Gold Standard's MECD v2.0 methodology
+(c) Gold Standard Foundation, and the MECD v2.0 policy from the Guardian
+Methodology Library (hashgraph/guardian, Apache-2.0).
