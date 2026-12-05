@@ -52,6 +52,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["dgz"]
 
+# The agent skills ship inside the package, where `dgz skills` finds them.
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "dgz/_skills"
+
 [tool.hatch.build.targets.sdist]
 include = ["dgz", "tests", "examples", "docs", "skills", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md"]
 # Fetched inputs and pipeline outputs are never redistributed, even when they

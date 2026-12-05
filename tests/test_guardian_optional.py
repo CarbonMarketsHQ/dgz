@@ -20,7 +20,8 @@ def no_gdn(monkeypatch):
 def test_missing_gdn_raises_a_message_naming_the_extra(no_gdn):
     with pytest.raises(guardian.GdnMissing) as exc:
         guardian._gdn()
-    assert "dgz[guardian]" in str(exc.value)
+    assert "dgz[all]" in str(exc.value)
+    assert "dgz setup" in str(exc.value) and "dgz doctor" in str(exc.value)
     assert "--skip guardian" in str(exc.value)
 
 
@@ -29,9 +30,9 @@ def test_guardian_stage_fails_cleanly_without_gdn(no_gdn, tmp_path, capsys):
     pkg.mkdir()
     assert cli.main(["guardian", str(pkg)]) == 1
     out = capsys.readouterr().out
-    assert "dgz[guardian]" in out
+    assert "dgz[all]" in out
     report = json.loads((pkg / "reports" / "guardian.json").read_text(encoding="utf-8"))
-    assert "dgz[guardian]" in report["error"]
+    assert "dgz[all]" in report["error"]
 
 
 def test_other_stages_do_not_import_gdn(no_gdn, tmp_path):

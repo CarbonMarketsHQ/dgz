@@ -9,7 +9,7 @@ asked and authenticated, imports the generated workbooks into a policy's topic.
 The transport and the credential store belong to `gdn`, the Guardian command
 line interface, so the engine and an operator authenticate the same way.
 
-`gdn` is an optional dependency (`pip install 'dgz[guardian]'`). Every other
+`gdn` is an optional dependency (the `guardian` extra, also in `all`). Every other
 stage runs without it. This one fails with a message naming the extra.
 """
 
@@ -22,9 +22,12 @@ from typing import Any, Dict, List, Optional
 from .contracts import Package, Stage, now_iso, write_json
 
 EXTRA_HINT = (
-    "the Guardian stage needs gdn, the Guardian CLI. Install it with "
-    "`pip install 'dgz[guardian]'` (or `uv sync --extra guardian` in a checkout), "
-    "or skip this stage with `--skip guardian`"
+    "the Guardian stage needs gdn, the Guardian CLI, installed where dgz can import it. "
+    "Run `dgz setup` to install the gdn command and log in, and `dgz doctor` to check. "
+    "For the library, reinstall dgz with its `all` extra: "
+    "`uv tool install --force \"dgz[all] @ git+https://github.com/CarbonMarketsHQ/dgz\"` "
+    "(or add `--extra all` to `uv sync` in a checkout). "
+    "Or skip this stage with `--skip guardian`"
 )
 
 

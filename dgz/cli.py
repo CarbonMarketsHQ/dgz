@@ -7,6 +7,9 @@
     dgz sync <package> --bundle <candidate.policy>
     dgz lint <bundle>...       policy linter, standalone
     dgz rules                  the lint rule catalogue
+    dgz skills list|install    the agent skills that ship with dgz
+    dgz setup                  install gdn, log in, install both skill sets, then check
+    dgz doctor                 check gdn, the Guardian login, the model key and tools
     dgz report <package>       rebuild reports/run.json from stage outputs
 
 The only inputs a user supplies are the methodology PDF, the tool PDFs it
@@ -1159,6 +1162,54 @@ def cmd_fetch(args) -> int:
         return 2
 
 
+def cmd_skills_list(args) -> int:
+    from . import skills
+
+    try:
+        rows = skills.bundled()
+    except skills.SkillsError as exc:
+        print(f"dgz skills: {exc}", file=sys.stderr)
+        return 2
+    for row in rows:
+        desc = row["description"]
+        first = desc.split(". ")[0].rstrip(".") + "." if desc else ""
+        print(f"  {row['name']:<30} {first}")
+    print(f"\n  {len(rows)} skills, from {skills.source_dir()}")
+    print("  Install them with: dgz skills install [--agent claude-code|codex|agents] [--global] [--dest DIR]")
+    return 0
+
+
+def cmd_skills_install(args) -> int:
+    from . import skills
+
+    try:
+        dest = skills.destination(args.agent, args.global_, args.dest)
+        rows = skills.install(dest, force=args.force, version=__version__)
+    except (skills.SkillsError, OSError) as exc:
+        print(f"dgz skills: {exc}", file=sys.stderr)
+        return 2
+    for row in rows:
+        print(f"  {row['status']:<10} {row['name']:<30} -> {row['path']}")
+    kept = [r["name"] for r in rows if r["status"] == "kept"]
+    if kept:
+        print(f"\n  {', '.join(kept)}: edited since it was installed, or not installed by dgz, so left as it is.\n"
+              "  Pass --force to replace it with the bundled version.", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_doctor(args) -> int:
+    from . import doctor
+
+    return doctor.main()
+
+
+def cmd_setup(args) -> int:
+    from . import onboard
+
+    return onboard.run(args)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="dgz", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"dgz {__version__}")
@@ -1324,6 +1375,45 @@ def main(argv: Optional[List[str]] = None) -> int:
     fmt.add_argument("--markdown", action="store_true", help="the full catalogue as Markdown")
     fmt.add_argument("--json", action="store_true", help="the catalogue's rules as JSON")
     p_rules.set_defaults(func=cmd_rules)
+
+    p_sk = sub.add_parser("skills", help="list or install the agent skills that ship with dgz")
+    sk = p_sk.add_subparsers(dest="skills_command", required=True)
+    p_skl = sk.add_parser("list", help="list the bundled skills")
+    p_skl.set_defaults(func=cmd_skills_list)
+    p_ski = sk.add_parser("install", help="copy the bundled skills to where an agent reads them")
+    p_ski.add_argument("--agent", choices=["claude-code", "codex", "agents"], default="claude-code",
+                       help="claude-code: .claude/skills; codex and agents: .agents/skills (default: claude-code)")
+    p_ski.add_argument("--global", dest="global_", action="store_true",
+                       help="install under your home directory instead of the current directory")
+    p_ski.add_argument("--dest", help="install into this directory instead; overrides --agent and --global")
+    p_ski.add_argument("--force", action="store_true",
+                       help="replace a skill that was edited since it was installed")
+    p_ski.set_defaults(func=cmd_skills_install)
+
+    p_doc = sub.add_parser("doctor", help="check gdn, the Guardian login, the model key and external tools")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    p_set = sub.add_parser(
+        "setup",
+        help="install gdn, log in to Guardian and install both skill sets, then run doctor",
+    )
+    p_set.add_argument("--yes", action="store_true",
+                       help="answer every question with its default, for agents and scripts")
+    p_set.add_argument("--skip-gdn", action="store_true", help="do not install gdn")
+    p_set.add_argument("--skip-login", action="store_true", help="do not run gdn login")
+    p_set.add_argument("--skip-skills", action="store_true", help="do not install skills")
+    p_set.add_argument("--skip-source", action="store_true", help="do not offer gdn source fetch")
+    p_set.add_argument("--source", action="store_true",
+                       help="run gdn source fetch (docs, block sources and the API spec)")
+    p_set.add_argument("--source-full", action="store_true", help="run gdn source fetch --full")
+    p_set.add_argument("--url", help="log in to this self-hosted Guardian instead of Managed Guardian Service")
+    p_set.add_argument("--agent", choices=["claude-code", "codex", "agents"], default=None,
+                       help="passed to both skills installs (default: claude-code)")
+    p_set.add_argument("--global", dest="global_", action="store_true",
+                       help="passed to both skills installs")
+    p_set.add_argument("--dest", help="passed to both skills installs")
+    p_set.add_argument("--force", action="store_true", help="passed to both skills installs")
+    p_set.set_defaults(func=cmd_setup)
 
     args = parser.parse_args(argv)
     return args.func(args)
