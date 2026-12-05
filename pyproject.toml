@@ -26,7 +26,7 @@ dependencies = [
 
 [project.optional-dependencies]
 guardian = [
-    "guardian-gdn @ git+https://github.com/gautamp8/guardian@feat/gdn-cli#subdirectory=gdn",
+    "gdn @ git+https://github.com/gautamp8/guardian@feat/guardian-agent-skills#subdirectory=gdn",
 ]
 dev = [
     "pytest>=7.4",

@@ -112,7 +112,7 @@ uv tool install gdn        # or: pipx install gdn
 ```
 
 Until gdn is published on PyPI, install it from git with
-`uv tool install "git+https://github.com/gautamp8/guardian@feat/gdn-cli#subdirectory=gdn"`.
+`uv tool install "git+https://github.com/gautamp8/guardian@feat/guardian-agent-skills#subdirectory=gdn"`.
 
 gdn also has its own optional `gdn setup` command, which runs the login, the Guardian skills
 install and the source fetch in one guided step.

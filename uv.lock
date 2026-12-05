@@ -29,7 +29,7 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
-    { name = "guardian-gdn" },
+    { name = "gdn" },
 ]
 dev = [
     { name = "pytest", version = "8.3.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
@@ -38,13 +38,13 @@ dev = [
     { name = "ruff" },
 ]
 guardian = [
-    { name = "guardian-gdn" },
+    { name = "gdn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "dgz", extras = ["guardian"], marker = "extra == 'all'" },
-    { name = "guardian-gdn", marker = "extra == 'guardian'", git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fgdn-cli" },
+    { name = "gdn", marker = "extra == 'guardian'", git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fguardian-agent-skills" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pypdfium2", specifier = ">=4.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4" },
@@ -76,9 +76,9 @@ wheels = [
 ]
 
 [[package]]
-name = "guardian-gdn"
-version = "0.2.0"
-source = { git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fgdn-cli#e8c718f1e8c8c8b8326c8455d576933c8d6a6651" }
+name = "gdn"
+version = "0.3.0"
+source = { git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fguardian-agent-skills#993a98aafc83816bb7384bb7b39a3a20dbf5c5a3" }
 
 [[package]]
 name = "iniconfig"

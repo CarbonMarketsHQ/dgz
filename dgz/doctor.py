@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .config import env_file_path, read_env_file
 
 GDN_MIN_VERSION = (0, 3, 0)
-GDN_GIT = "git+https://github.com/gautamp8/guardian@feat/gdn-cli#subdirectory=gdn"
+GDN_GIT = "git+https://github.com/gautamp8/guardian@feat/guardian-agent-skills#subdirectory=gdn"
 DGZ_GIT = "git+https://github.com/CarbonMarketsHQ/dgz"
 
 
