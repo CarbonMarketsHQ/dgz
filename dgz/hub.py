@@ -49,6 +49,28 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 DEFAULT_BASE = "https://projecthub-uat.verra.org/dpm-api"
 
+# Host name parts that mark a registry test environment. The default base is
+# Verra's Project Hub UAT, which publishes templates without an account;
+# production templates need a registry account.
+_TEST_HOST_PARTS = {"uat", "test", "testing", "staging", "sandbox", "preprod", "qa"}
+
+
+def registry_environment(base: str) -> Dict[str, Optional[str]]:
+    """Classify a registry API base as a test or production environment.
+
+    Returns `environment` ("test" or "production"), `host`, and `note`: one
+    line for a person or an agent when the environment is a test one, else None.
+    """
+    host = (urllib.parse.urlparse(base).hostname or "").lower()
+    parts = set(re.split(r"[.\-_]", host))
+    if base.rstrip("/") != DEFAULT_BASE and not parts & _TEST_HOST_PARTS:
+        return {"environment": "production", "host": host, "note": None}
+    where = ("Verra's test Project Hub" if host == urllib.parse.urlparse(DEFAULT_BASE).hostname
+             else "a registry test environment")
+    note = ("The templates come from %s (%s). Production templates need a registry account. "
+            "Set the production base with --base or DGZ_HUB_BASE." % (where, host))
+    return {"environment": "test", "host": host, "note": note}
+
 # Keys a synthesised document must borrow from a real fixture. These carry the
 # calculation tables and period dates a transformation validates before it
 # reaches any narrative field; synthesised values trip those guards and the run

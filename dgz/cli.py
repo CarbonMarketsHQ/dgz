@@ -573,6 +573,14 @@ def cmd_hub(args) -> int:
                          "or --spec (a Project Hub UI spec)")
     cache = args.cache or os.path.join(tempfile.gettempdir(), "dgz-hub-templates")
     base = args.base or setting("DGZ_HUB_BASE") or hub.DEFAULT_BASE
+    # Say where fetched templates come from on every run that fetches one, on
+    # stderr for a person and in the report for an agent. Informational only:
+    # the exit code does not change.
+    registry = {"environment": None, "host": None, "note": None}
+    if (args.template and not (args.spec or args.template_file)) or args.baseline_template:
+        registry = hub.registry_environment(base)
+        if registry["note"]:
+            print(f"dgz hub: note: {registry['note']}", file=sys.stderr)
     spec_fields = None
     spec_options = None
     if args.spec:
@@ -747,7 +755,11 @@ def cmd_hub(args) -> int:
         print()
 
     if args.out:
-        write_json(args.out, {"generated_at": now_iso(), "template": label, "results": results})
+        write_json(args.out, {"generated_at": now_iso(), "template": label,
+                              "registry_base": base if registry["environment"] else None,
+                              "registry_environment": registry["environment"],
+                              "registry_note": registry["note"],
+                              "results": results})
         print(f"  wrote {args.out}")
     worst = max((100 - r.get("coverage", 0) for r in results if "coverage" in r), default=0)
     return 1 if (args.fail_under and worst > (100 - args.fail_under)) else 0

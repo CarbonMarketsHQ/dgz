@@ -192,3 +192,82 @@ def test_render_by_equation_asks_for_extract_when_there_is_no_registry(tmp_path,
     out = capsys.readouterr().out
     assert "run `dgz extract` first" in out
     assert not (pkg / "rendered").exists()
+
+
+UAT = "https://projecthub-uat.verra.org/dpm-api"
+
+
+def _hub(tmp_path, monkeypatch, capsys, *extra, env_base=None):
+    """Run `dgz hub` against a stub template fetch and return (exit, stderr, report, bases)."""
+    from dgz import hub
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DGZ_ENV_FILE", str(tmp_path / "absent.env"))
+    if env_base:
+        monkeypatch.setenv("DGZ_HUB_BASE", env_base)
+    else:
+        monkeypatch.delenv("DGZ_HUB_BASE", raising=False)
+    bases = []
+
+    def fake_fetch(kind, standard, methodology, modules=None, base=hub.DEFAULT_BASE, **_kw):
+        bases.append(base)
+        return {"type": "object", "properties": {}}
+
+    monkeypatch.setattr(hub, "fetch_template", fake_fetch)
+    bundle = _numeric_bundle(tmp_path / "bundle")
+    out = tmp_path / "hub.json"
+    code = cli.main(["hub", str(bundle), "--template", "project-description:vcs:vm0047",
+                     "--out", str(out), *extra])
+    err = capsys.readouterr().err
+    return code, err, json.loads(out.read_text(encoding="utf-8")), bases
+
+
+def test_hub_default_base_is_flagged_as_a_test_environment(tmp_path, monkeypatch, capsys):
+    code, err, report, bases = _hub(tmp_path, monkeypatch, capsys)
+    assert code == 0
+    assert bases == [UAT]
+    assert "dgz hub: note: The templates come from Verra's test Project Hub" in err
+    assert "--base or DGZ_HUB_BASE" in err
+    assert report["registry_environment"] == "test"
+    assert report["registry_base"] == UAT
+    assert "registry account" in report["registry_note"]
+
+
+def test_hub_explicit_uat_or_test_host_is_flagged(tmp_path, monkeypatch, capsys):
+    code, err, report, _ = _hub(tmp_path, monkeypatch, capsys, "--base", UAT + "/")
+    assert code == 0 and report["registry_environment"] == "test"
+    assert "Verra's test Project Hub" in err
+    code, err, report, bases = _hub(tmp_path, monkeypatch, capsys,
+                                    env_base="https://registry-test.example.org/api")
+    assert code == 0 and bases == ["https://registry-test.example.org/api"]
+    assert report["registry_environment"] == "test"
+    assert "a registry test environment (registry-test.example.org)" in err
+
+
+def test_hub_production_base_prints_no_notice(tmp_path, monkeypatch, capsys):
+    code, err, report, bases = _hub(tmp_path, monkeypatch, capsys,
+                                    "--base", "https://projecthub.verra.org/dpm-api")
+    assert code == 0 and bases == ["https://projecthub.verra.org/dpm-api"]
+    assert "note:" not in err
+    assert report["registry_environment"] == "production"
+    assert report["registry_note"] is None
+
+
+def test_hub_template_file_names_no_registry_environment(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DGZ_HUB_BASE", raising=False)
+    template = tmp_path / "template.json"
+    template.write_text(json.dumps({"type": "object", "properties": {}}), encoding="utf-8")
+    bundle = _numeric_bundle(tmp_path / "bundle")
+    out = tmp_path / "hub.json"
+    assert cli.main(["hub", str(bundle), "--template-file", str(template), "--out", str(out)]) == 0
+    assert "note:" not in capsys.readouterr().err
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["registry_environment"] is None and report["registry_base"] is None
+
+
+def test_registry_environment_reads_host_parts_not_substrings():
+    from dgz import hub
+    assert hub.registry_environment("https://uat.example.org/api")["environment"] == "test"
+    assert hub.registry_environment("https://example-staging.org")["environment"] == "test"
+    assert hub.registry_environment("https://attestation.example.org")["environment"] == "production"
+    assert hub.registry_environment("https://contest.example.org")["environment"] == "production"
