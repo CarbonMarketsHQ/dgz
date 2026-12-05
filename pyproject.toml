@@ -32,6 +32,10 @@ dev = [
     "pytest>=7.4",
     "ruff>=0.5",
 ]
+# Every optional feature. Add each new user-facing extra here as well.
+all = [
+    "dgz[guardian]",
+]
 
 [project.scripts]
 dgz = "dgz.cli:main"

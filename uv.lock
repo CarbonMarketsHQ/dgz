@@ -28,6 +28,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "guardian-gdn" },
+]
 dev = [
     { name = "pytest", version = "8.3.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
     { name = "pytest", version = "8.4.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.9.*'" },
@@ -40,6 +43,7 @@ guardian = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dgz", extras = ["guardian"], marker = "extra == 'all'" },
     { name = "guardian-gdn", marker = "extra == 'guardian'", git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fgdn-cli" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pypdfium2", specifier = ">=4.0" },
@@ -47,7 +51,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
 ]
-provides-extras = ["guardian", "dev"]
+provides-extras = ["guardian", "dev", "all"]
 
 [[package]]
 name = "et-xmlfile"
