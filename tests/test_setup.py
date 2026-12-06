@@ -1,13 +1,12 @@
 """`dgz doctor` and `dgz setup`, with every subprocess and network call stubbed.
 
 Nothing here installs anything or contacts a Guardian instance: `shutil.which`,
-the command runners, the PyPI lookup and the gdn import are replaced, and HOME
+the command runners and the gdn import are replaced, and HOME
 points at a temporary directory.
 """
 
 from __future__ import annotations
 
-import io
 import json
 import shutil
 import sys
@@ -162,36 +161,27 @@ def setup_env(sandbox, monkeypatch):
     monkeypatch.setattr(shutil, "which", which)
     monkeypatch.setattr(doctor, "run", run)
     monkeypatch.setattr(onboard, "call", call)
-    monkeypatch.setattr(onboard, "gdn_on_pypi", lambda timeout=10: (False, "gdn is not on PyPI yet (HTTP 404)"))
     monkeypatch.setattr(onboard.sys, "stdin", types.SimpleNamespace(isatty=lambda: state["tty"]))
     monkeypatch.setattr(doctor, "run_checks", lambda: {"ok": True, "failed_required": [], "missing_optional": [],
                                                       "required": [], "optional": [], "checks": []})
     return state
 
 
-def test_setup_installs_gdn_from_git_while_it_is_not_on_pypi(setup_env, capsys):
-    assert cli.main(["setup", "--yes", "--skip-login", "--skip-skills"]) == 0
-    out = capsys.readouterr().out
-    assert setup_env["calls"] == [["uv", "tool", "install", doctor.GDN_GIT]]
-    assert "clones the Guardian repository" in out and "installed: gdn 0.3.0" in out
-
-
-def test_setup_installs_gdn_from_pypi_once_it_is_there(setup_env, monkeypatch, capsys):
-    monkeypatch.setattr(onboard, "gdn_on_pypi", lambda timeout=10: (True, "gdn 0.3.0 is on PyPI"))
+def test_setup_installs_gdn_from_pypi_with_uv(setup_env, capsys):
     assert cli.main(["setup", "--yes", "--skip-login", "--skip-skills"]) == 0
     assert setup_env["calls"] == [["uv", "tool", "install", "gdn"]]
-    assert "clones" not in capsys.readouterr().out
+    assert "installed: gdn 0.3.0" in capsys.readouterr().out
 
 
 def test_setup_uses_pipx_without_uv_and_stops_without_either(setup_env, capsys):
     setup_env["programs"] = {"pipx"}
     assert cli.main(["setup", "--yes", "--skip-login", "--skip-skills"]) == 0
-    assert setup_env["calls"] == [["pipx", "install", doctor.GDN_GIT]]
+    assert setup_env["calls"] == [["pipx", "install", "gdn"]]
     setup_env.update(calls=[], gdn=None, programs=set())
     capsys.readouterr()
     assert cli.main(["setup", "--yes", "--skip-login", "--skip-skills"]) == 1
     out = capsys.readouterr().out
-    assert setup_env["calls"] == [] and "neither uv nor pipx" in out and doctor.GDN_GIT in out
+    assert setup_env["calls"] == [] and "neither uv nor pipx" in out and "uv tool install gdn" in out
 
 
 def test_setup_leaves_an_installed_gdn_alone(setup_env, capsys):
@@ -247,21 +237,3 @@ def test_setup_exit_code_follows_doctor(setup_env, monkeypatch, capsys):
                                                       "missing_optional": [], "required": ["model key"],
                                                       "optional": [], "checks": []})
     assert cli.main(["setup", "--yes", "--skip-login", "--skip-skills"]) == 1
-
-
-def test_pypi_lookup_refuses_a_project_that_is_not_the_guardian_cli(monkeypatch):
-    def fake_open(url, timeout=10):
-        body = {"info": {"version": "1.0", "summary": "something unrelated", "project_urls": {}}}
-        return io.BytesIO(json.dumps(body).encode())
-
-    class Ctx(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    monkeypatch.setattr(onboard.urllib.request, "urlopen",
-                        lambda url, timeout=10: Ctx(fake_open(url).getvalue()))
-    ok, why = onboard.gdn_on_pypi()
-    assert ok is False and "Guardian CLI" in why

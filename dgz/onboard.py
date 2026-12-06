@@ -3,9 +3,7 @@
 Guided for a person at a terminal, and fully non-interactive for an agent with
 `--yes` and the `--skip-*` flags. The steps, in order:
 
-    gdn      if `gdn` is not on PATH, install it with uv, else pipx. While gdn is
-             not on PyPI, install it from git instead, which clones the Guardian
-             repository and takes several minutes the first time.
+    gdn      if `gdn` is not on PATH, install it from PyPI with uv, else pipx.
     login    `gdn login`, interactively, unless `gdn whoami` already succeeds.
              A password is never taken as a flag value.
     skills   `gdn skills install` and `dgz skills install`, with the same
@@ -19,19 +17,13 @@ rather than treated as a failure.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 from typing import List, Optional, Sequence, Tuple
 
 from . import doctor, skills
-
-PYPI_JSON = "https://pypi.org/pypi/gdn/json"
-
 
 def say(msg: str = "") -> None:
     print(msg, flush=True)
@@ -56,22 +48,6 @@ def confirm(question: str, default: bool, assume_yes: bool) -> bool:
     except EOFError:
         return default
     return default if not answer else answer in ("y", "yes")
-
-
-def gdn_on_pypi(timeout: int = 10) -> Tuple[bool, str]:
-    """Whether PyPI's `gdn` is the Guardian CLI. A different project of that name is refused."""
-    try:
-        with urllib.request.urlopen(PYPI_JSON, timeout=timeout) as resp:
-            info = json.loads(resp.read().decode("utf-8")).get("info") or {}
-    except urllib.error.HTTPError as exc:
-        return False, "gdn is not on PyPI yet (HTTP %d)" % exc.code
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        return False, "could not reach PyPI (%s)" % exc
-    text = " ".join(str(v) for v in [info.get("summary"), info.get("home_page"),
-                                     *(info.get("project_urls") or {}).values()]).lower()
-    if "guardian" not in text:
-        return False, "the gdn project on PyPI does not describe itself as the Guardian CLI"
-    return True, "gdn %s is on PyPI" % info.get("version", "?")
 
 
 def installer(spec: str) -> Optional[List[str]]:
@@ -129,20 +105,15 @@ def step_gdn(assume_yes: bool) -> Tuple[Optional[str], bool]:
             say("            dgz itself cannot import gdn, which the Guardian stage needs: %s" % library["fix"])
         return path, True
 
-    on_pypi, why = gdn_on_pypi()
-    spec = "gdn" if on_pypi else doctor.GDN_GIT
-    cmd = installer(spec)
+    cmd = installer("gdn")
     if cmd is None:
         say("  gdn       not installed, and neither uv nor pipx is available. Install it yourself:")
-        say("              uv tool install %s" % ("gdn" if on_pypi else '"%s"' % spec))
+        say("              uv tool install gdn")
         say("            or install uv (https://docs.astral.sh/uv/) and run `dgz setup` again.")
         return None, False
     if not confirm("  gdn is not installed. Install it now with `%s`?" % " ".join(cmd), True, assume_yes):
         say("  gdn       skipped at your request")
         return None, True
-    if not on_pypi:
-        say("  gdn       %s, so installing from git." % why)
-        say("            This first install clones the Guardian repository and can take several minutes.")
     say("  gdn       running: %s" % " ".join(cmd))
     code = call(cmd)
     if code != 0:

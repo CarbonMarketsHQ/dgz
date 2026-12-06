@@ -25,9 +25,8 @@ why `dgz setup` installs gdn as its own tool.
 
 `dgz setup` walks through five steps:
 
-1. If `gdn` is not on your `PATH`, it installs gdn with `uv tool install gdn`, or with
-   `pipx install gdn` when uv is missing. Until gdn is published on PyPI, it installs gdn from
-   git instead. That first install clones the Guardian repository and can take several minutes.
+1. If `gdn` is not on your `PATH`, it installs gdn from PyPI with `uv tool install gdn`, or with
+   `pipx install gdn` when uv is missing.
 2. It runs `gdn login`, which logs in to Managed Guardian Service (MGS) and prompts for your email
    and password. Pass `--url` to log in to a self-hosted Guardian instead. If `gdn whoami`
    already succeeds, this step is skipped.
@@ -110,9 +109,6 @@ You need gdn 0.3.0 or later. Install it from PyPI:
 ```bash
 uv tool install gdn        # or: pipx install gdn
 ```
-
-Until gdn is published on PyPI, install it from git with
-`uv tool install "git+https://github.com/gautamp8/guardian@feat/guardian-agent-skills#subdirectory=gdn"`.
 
 gdn also has its own optional `gdn setup` command, which runs the login, the Guardian skills
 install and the source fetch in one guided step.

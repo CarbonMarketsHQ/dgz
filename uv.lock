@@ -44,7 +44,7 @@ guardian = [
 [package.metadata]
 requires-dist = [
     { name = "dgz", extras = ["guardian"], marker = "extra == 'all'" },
-    { name = "gdn", marker = "extra == 'guardian'", git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fguardian-agent-skills" },
+    { name = "gdn", marker = "extra == 'guardian'", specifier = ">=0.3.0" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "pypdfium2", specifier = ">=4.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4" },
@@ -78,7 +78,11 @@ wheels = [
 [[package]]
 name = "gdn"
 version = "0.3.0"
-source = { git = "https://github.com/gautamp8/guardian?subdirectory=gdn&rev=feat%2Fguardian-agent-skills#993a98aafc83816bb7384bb7b39a3a20dbf5c5a3" }
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/6a/cf82114bd921fa67cc6cdd85b2de58f20c208b00776bab91ec23342506d3/gdn-0.3.0.tar.gz", hash = "sha256:1ccd54516decc90392e87b4adecd955e4183f34cee614d23a360fe201fdc2c4e", size = 111441, upload-time = "2026-12-06T10:19:42.872Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/76/8e/466750df5b1f5163b588b4109e9c4a372e6adebca53ffa718afd44d7c8ca/gdn-0.3.0-py3-none-any.whl", hash = "sha256:b99d4506f8d246a92b286f06ca6500d87fb864992d170428802734abb4fb26ab", size = 123172, upload-time = "2026-12-06T10:19:41.807Z" },
+]
 
 [[package]]
 name = "iniconfig"

@@ -35,7 +35,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .config import env_file_path, read_env_file
 
 GDN_MIN_VERSION = (0, 3, 0)
-GDN_GIT = "git+https://github.com/gautamp8/guardian@feat/guardian-agent-skills#subdirectory=gdn"
 DGZ_GIT = "git+https://github.com/CarbonMarketsHQ/dgz"
 
 
@@ -79,7 +78,7 @@ def gdn_command(gdn: Optional[str] = None) -> Dict[str, Any]:
     if not path:
         return _check("gdn command", True, False, "gdn is not on PATH",
                       "run `dgz setup`, or install it yourself with `uv tool install gdn` "
-                      "(until gdn is on PyPI: `uv tool install \"%s\"`)" % GDN_GIT, path=None, version=None)
+                      "(or `pipx install gdn`)", path=None, version=None)
     code, out, err = run([path, "--version"])
     version = parse_version(out + err) if code == 0 else None
     if version is None:
