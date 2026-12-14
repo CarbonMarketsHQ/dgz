@@ -94,6 +94,18 @@ def test_doctor_fails_on_required_and_names_each_fix(sandbox, monkeypatch, capsy
     assert "5 required check(s) fail" in err
 
 
+def test_doctor_unreachable_guardian_is_not_called_a_login_problem(sandbox, monkeypatch, capsys):
+    monkeypatch.setenv("GEMINI_API_KEY", SECRET)
+    responses = dict(HEALTHY)
+    responses["gdn whoami"] = (3, "", "gdn: could not reach http://localhost:3000\n")  # EXIT_UNAVAILABLE
+    fake_machine(monkeypatch, ALL_PROGRAMS, responses)
+    code, report, _ = _doctor(capsys)
+    assert code == 1
+    session = {c["name"]: c for c in report["checks"]}["Guardian session"]
+    assert "could not be reached" in session["detail"] and "localhost:3000" in session["detail"]
+    assert "docker compose start" in session["fix"] and "not logged in" not in session["detail"]
+
+
 def test_doctor_missing_gdn_points_at_setup(sandbox, monkeypatch, capsys):
     monkeypatch.setenv("GEMINI_API_KEY", SECRET)
     fake_machine(monkeypatch, ALL_PROGRAMS - {"gdn"}, HEALTHY)

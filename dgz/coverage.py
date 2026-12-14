@@ -35,6 +35,7 @@ from .harvest import (
     harvest_conditions,
     harvest_equations,
     harvest_parameters,
+    numbering_holes,
     similarity,
 )
 from .ingest import load_markdown
@@ -179,6 +180,35 @@ def run(
                 "critical",
                 prov,
             )
+
+    # ---- equations the parse lost: holes in the printed numbering -----------
+    # Without an LLM pass marker drops some labels with their formulas. The
+    # numbering says they exist; the neighbouring labels say where, so the agent
+    # can render those pages and read the equation off the image.
+    for hole in numbering_holes(src_equations):
+        num = hole["number"]
+        hit = reg_by_number.get(num)
+        pages = sorted({p for p in (hole["after_page"], hole["before_page"]) if p is not None})
+        where = f"between Eq. {hole['after']} and Eq. {hole['before']}" + (
+            f" (page {pages[0]})" if len(pages) == 1 else f" (pages {pages[0]}-{pages[-1]})" if pages else "")
+        prov = _prov({"doc": hole["doc"], "page": hole["after_page"], "snippet": f"Eq. {num} {where}"}, doc_id)
+        if hit:
+            items.append(CoverageItem(kind="equation", ref=f"Eq. {num}", label=f"label lost by the parser, {where}",
+                                      status="mapped", target=f"registry/equations.yaml#{hit.get('id')}",
+                                      provenance=prov, note="the parse lost its label; the registry entry was read from the page"))
+            continue
+        items.append(CoverageItem(kind="equation", ref=f"Eq. {num}", label=f"label lost by the parser, {where}",
+                                  status="gap", provenance=prov, note="missing from the parse and from the registry"))
+        render = f"dgz render {pkg.id} --page {pages[0]}" + (f" --context {pages[-1] - pages[0]}" if len(pages) > 1 else "") if pages else ""
+        add_gap(
+            "unparsed-equation",
+            f"Eq. {num} is in the printed numbering but the parse lost it",
+            f"Its label is missing {where}. "
+            + (f"Render those pages (`{render}`) and read the equation off the image into the registry." if render
+               else "Read it from the PDF into the registry."),
+            "high",
+            prov,
+        )
 
     # ---- parameters: code, then symbol, then name -------------------------
     reg_param_blobs = [

@@ -9,15 +9,18 @@ No model is involved, so the counts are reproducible and a reader can check
 them against the PDF by hand.
 
 Three harvests:
-    equations   `$$ ... $$ Eq. N` display blocks, plus bare `Eq. N` citations
-    parameters  the `Parameter ID | <code>` / `Data/parameter: | <name>` tables
-                that Gold Standard and Verra both use
+    equations   `$$ ... $$ Eq. N` display blocks, bare `Eq. N` citations, the
+                printed `(N)` labels Verra and most PDFs put after a formula, and
+                `Equation (N)` / `Equations (2), (3) and (27)` citations
+    parameters  the `Parameter ID | <code>` tables Gold Standard uses, and the
+                `Data / Parameter | <symbol>` boxes Verra and others use
     conditions  clauses under scope, applicability and eligibility headings
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional
 
 from .ingest import page_at
@@ -29,6 +32,25 @@ DISPLAY_EQ = re.compile(
 )
 # A label with no display math in front of it (marker lost the formula).
 BARE_EQ = re.compile(r"Eq(?:uation)?\.?\s*(?P<num>\d{1,3}[a-z]?)\b", re.I)
+# The printed label `(N)` most PDFs set at the right margin of a formula. Without
+# an LLM pass marker keeps it, often with the formula itself lost: at the end of
+# a line or table cell, on a line (or heading) of its own, or after the formula
+# on the same line, followed by `Where:` or by leaked margin line numbers. The
+# look-behind keeps journal volume(issue) pairs such as `15(12)` out.
+LABEL_EQ = re.compile(r"(?<![\w.(])\((?P<num>\d{1,3}[a-z]?)\)")
+# What may follow a label on its line: nothing, table or math debris, a dash,
+# `Where`, or margin line numbers (3-4 digits).
+LABEL_TAIL = re.compile(r"\s*(?:$|[|$\\\-–—]|Where\b|\d{3,4}(?:\s|$))", re.I)
+# A formula in front of the label on the same line: a relation sign, LaTeX, or
+# the private-use glyphs marker writes for a math font it cannot map
+# (VM0032's equals sign comes out as U+0D4C).
+MATH_MARK = re.compile(r"[=<>≤≥≈ൌ൏]|\\(?:frac|sum|times|left|mathrm)|\$")
+# `Equation (13)`, `Equations (2), (3) and (27)`, `equations (17), (18), (19) and (27)`
+CITED_EQ = re.compile(
+    r"\bEq(?:uation)?s?\.?\s*(?P<list>\(\d{1,3}[a-z]?\)(?:\s*(?:,|and|or|&)?\s*(?:\d{3,4}\s+)?\(\d{1,3}[a-z]?\))*)",
+    re.I,
+)
+LIST_NUM = re.compile(r"\((\d{1,3}[a-z]?)\)")
 
 # Parameter blocks. Both standards render these as two-column tables.
 PARAM_ID_ROW = re.compile(r"\|\s*Parameter\s*ID\s*\|\s*([^|\n]{1,60}?)\s*\|", re.I)
@@ -128,8 +150,7 @@ def harvest_equations(markdown: str, doc: str, offsets) -> List[Dict[str, Any]]:
             rec["page"] = page_at(offsets, m.start())
             rec["snippet"] = _clean(markdown[m.start() : m.end() + 160])[:300]
 
-    for m in BARE_EQ.finditer(markdown):
-        num = m.group("num").strip()
+    def mention(num: str, pos: int, end: int) -> None:
         rec = found.get(num)
         if rec is None:
             rec = found[num] = {
@@ -137,14 +158,52 @@ def harvest_equations(markdown: str, doc: str, offsets) -> List[Dict[str, Any]]:
                 "latex": "",
                 "has_math": False,
                 "mentions": 0,
-                "offset": m.start(),
-                "page": page_at(offsets, m.start()),
+                "offset": pos,
+                "page": page_at(offsets, pos),
                 "doc": doc,
-                "snippet": _clean(markdown[max(0, m.start() - 140) : m.end() + 160])[:300],
+                "snippet": _clean(markdown[max(0, pos - 140) : end + 160])[:300],
             }
         rec["mentions"] += 1
 
+    for m in BARE_EQ.finditer(markdown):
+        mention(m.group("num").strip(), m.start(), m.end())
+
+    cited = set()
+    for m in CITED_EQ.finditer(markdown):
+        for n in LIST_NUM.finditer(m.group("list")):
+            pos = m.start("list") + n.start()
+            cited.add(pos)
+            mention(n.group(1), pos, pos + len(n.group(0)))
+
+    for m in LABEL_EQ.finditer(markdown):
+        if m.start() in cited:
+            continue
+        line_start = markdown.rfind("\n", 0, m.start()) + 1
+        line_end = markdown.find("\n", m.end())
+        head = markdown[line_start : m.start()]
+        tail = markdown[m.end() : len(markdown) if line_end < 0 else line_end]
+        if LABEL_TAIL.match(tail) or MATH_MARK.search(head):
+            mention(m.group("num"), m.start(), m.end())
+
     return sorted(found.values(), key=lambda r: (int(re.sub(r"\D", "", r["number"]) or 0), r["number"]))
+
+
+def numbering_holes(equations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Equation numbers missing between the lowest and highest label the parse found.
+
+    A methodology numbers its equations 1..N, so a number missing in between is
+    almost always a label the parser lost (marker without an LLM pass drops some,
+    usually with the formula), not an equation the document skipped. Each hole
+    carries its neighbours and their pages, so whoever fills it - the agent
+    reading rendered pages, or a person - knows exactly where to look.
+    """
+    plain = sorted((int(e["number"]), e) for e in equations if str(e.get("number", "")).isdigit())
+    holes: List[Dict[str, Any]] = []
+    for (a, ea), (b, eb) in zip(plain, plain[1:]):
+        for n in range(a + 1, b):
+            holes.append({"number": str(n), "after": str(a), "after_page": ea.get("page"),
+                          "before": str(b), "before_page": eb.get("page"), "doc": ea.get("doc")})
+    return holes
 
 
 # --------------------------------------------------------------------------
@@ -153,13 +212,17 @@ def harvest_equations(markdown: str, doc: str, offsets) -> List[Dict[str, Any]]:
 
 
 def harvest_parameters(markdown: str, doc: str, offsets) -> List[Dict[str, Any]]:
-    """The methodology's own numbered parameter blocks.
+    """The methodology's own parameter blocks.
 
-    Anchored on `Parameter ID`, then the following rows of the same table are
-    read for name, unit, description and source.
+    Gold Standard numbers them: anchored on `Parameter ID`, then the following
+    rows of the same table are read for name, unit, description and source.
+    Verra (and CLEAR) boxes have no ID row and open with `Data / Parameter |
+    <symbol>`; the symbol is then both code and name. A `Data / Parameter` row
+    inside a Gold Standard table belongs to that table and is not read twice.
     """
     out: List[Dict[str, Any]] = []
     seen: set = set()
+    claimed: List[tuple] = []  # spans of the tables anchored on Parameter ID
 
     for m in PARAM_ID_ROW.finditer(markdown):
         code = _clean(m.group(1))
@@ -170,6 +233,7 @@ def harvest_parameters(markdown: str, doc: str, offsets) -> List[Dict[str, Any]]
         stop = window.find("\n\n#")
         if stop > 0:
             window = window[:stop]
+        claimed.append((m.start(), m.end() + len(window)))
 
         name_m = PARAM_NAME_ROW.search(window)
         unit_m = PARAM_UNIT_ROW.search(window)
@@ -188,6 +252,43 @@ def harvest_parameters(markdown: str, doc: str, offsets) -> List[Dict[str, Any]]
             {
                 "code": code,
                 "name": name[:240],
+                "unit": _clean(unit_m.group(1))[:60] if unit_m else "",
+                "description": _clean(desc_m.group(1))[:300] if desc_m else "",
+                "source": _clean(src_m.group(1))[:200] if src_m else "",
+                "monitored": _monitored_context(markdown, m.start()),
+                "page": page_at(offsets, m.start()),
+                "offset": m.start(),
+                "doc": doc,
+                "snippet": _clean(markdown[m.start() : m.start() + 260])[:300],
+            }
+        )
+
+    for m in PARAM_NAME_ROW.finditer(markdown):
+        if any(start <= m.start() < end for start, end in claimed):
+            continue
+        # NFKC turns the mathematical italic letters some PDFs print symbols in
+        # (𝐵𝐸𝑦) into plain ones (BEy); without it the key below is empty.
+        symbol = unicodedata.normalize("NFKC", _clean(m.group(1)))
+        if not symbol or symbol.lower().startswith("data"):
+            continue
+        # The rest of this box: the table's following rows, up to the next box.
+        rows = []
+        for line in markdown[m.end() :].splitlines()[1:]:
+            if not line.strip().startswith("|") or PARAM_NAME_ROW.search(line):
+                break
+            rows.append(line)
+        window = "\n".join(rows)
+        key = re.sub(r"[^a-z0-9]+", "", symbol.lower())
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        unit_m = PARAM_UNIT_ROW.search(window)
+        desc_m = PARAM_DESC_ROW.search(window)
+        src_m = PARAM_SOURCE_ROW.search(window)
+        out.append(
+            {
+                "code": symbol[:60],
+                "name": symbol[:240],
                 "unit": _clean(unit_m.group(1))[:60] if unit_m else "",
                 "description": _clean(desc_m.group(1))[:300] if desc_m else "",
                 "source": _clean(src_m.group(1))[:200] if src_m else "",

@@ -246,6 +246,74 @@ def load_python_engine(pkg: Package):
     return module
 
 
+# Fields Guardian adds to every credentialSubject; no schema declares them.
+SYSTEM_FIELDS = {"id", "type", "policyId", "ref", "guardianVersion"}
+
+
+def _resolve(node: Any, defs: Dict[str, Any]) -> Dict[str, Any]:
+    """A schema node, with a `$ref` to one of the document's sub-schemas followed."""
+    if isinstance(node, dict) and isinstance(node.get("$ref"), str) and node["$ref"] in defs:
+        return defs[node["$ref"]]
+    return node if isinstance(node, dict) else {}
+
+
+def _declared(node: Dict[str, Any]) -> Dict[str, Any]:
+    """The properties an object node declares, its condition branches (allOf if/then/else) included."""
+    props = dict(node.get("properties") or {})
+    for part in node.get("allOf") or []:
+        for key in ("then", "else"):
+            props.update(((part or {}).get(key) or {}).get("properties") or {})
+    return props
+
+
+def undeclared_fields(given: Any, result: Any, schema: Dict[str, Any]) -> List[str]:
+    """Paths of fields the block wrote where its output schema does not declare them.
+
+    Guardian validates a block's output against the schema with additional
+    properties refused, so such a document is rejected at run time; the numbers
+    agreeing under node proves nothing about it. Each object is held to its own
+    level of the schema, so a field declared only in a table's rows is still
+    caught at the top. Only what the block added is judged: a field the fixture
+    itself carries at that place is the fixture author's shape.
+    """
+    defs = dict(schema.get("$defs") or {})
+    found: Set[str] = set()
+
+    def walk(value: Dict[str, Any], node: Dict[str, Any], path: str, before: Any) -> None:
+        props = _declared(node)
+        for key, v in value.items():
+            if key.startswith(("_", "@")) or key in SYSTEM_FIELDS:
+                continue
+            had = before.get(key) if isinstance(before, dict) else None
+            if key not in props:
+                if not (isinstance(before, dict) and key in before):
+                    found.add(path + key)
+                continue
+            spec = _resolve(props[key], defs)
+            if isinstance(v, list):
+                item = _resolve(spec.get("items"), defs)
+                for i, row in enumerate(v):
+                    if isinstance(row, dict):
+                        prior = had[i] if isinstance(had, list) and i < len(had) else None
+                        walk(row, item, f"{path}{key}[].", prior)
+            elif isinstance(v, dict):
+                walk(v, spec, f"{path}{key}.", had)
+
+    if isinstance(result, dict):
+        walk(result, schema, "", given)
+    return sorted(found)
+
+
+def _output_schema(bundle_path: str, block: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """The output schema of the block tagged `block` in the bundle, as (iri, document)."""
+    from .lint import Bundle
+
+    b = Bundle(bundle_path)
+    blk = next((x for x in b.blocks if x.get("tag") == block), None) or {}
+    iri = blk.get("outputSchema") or blk.get("schema") or ""
+    return iri, b.schemas.get(iri) if iri else None
+
+
 def _close(a: float, b: float, tol: float) -> bool:
     if a is None or b is None:
         return False
@@ -261,11 +329,16 @@ def run(
     stage_id: str = "S4",
     block: str = "pp_er_calcs",
     tolerance: float = 1e-6,
+    bundle: Optional[str] = None,
 ) -> Stage:
     started = time.time()
     engine = load_python_engine(pkg)
     block_path = pkg.path("policy", "blocks", f"{block}.js")
     has_block = os.path.exists(block_path)
+    # With the release candidate given, the block's output is also held to the
+    # schema Guardian will validate it against.
+    schema_iri, output_schema = _output_schema(bundle, block) if bundle else ("", None)
+    undeclared_by_fixture: Dict[str, List[str]] = {}
 
     fixture_files = sorted(
         f for f in os.listdir(pkg.fixtures) if f.endswith(".json")
@@ -291,10 +364,16 @@ def run(
 
         gd_vals: Dict[str, float] = {}
         gd_error = ""
+        undeclared: List[str] = []
         if has_block:
             out = run_guardian_block(block_path, path)
             if out.get("ok"):
                 gd_vals = _headline_numbers(out.get("result") or {}, keys)
+                if output_schema is not None:
+                    given = fixture.get("credentialSubject") or fixture
+                    undeclared = undeclared_fields(given, out.get("result") or {}, output_schema)
+                    if undeclared:
+                        undeclared_by_fixture[fname.replace(".json", "")] = undeclared
             else:
                 gd_error = str(out.get("error") or "")[:300]
 
@@ -335,6 +414,12 @@ def run(
             note = (
                 f"{compared} comparison(s) agree"
                 + ("" if expected else "; two-way only, the standard supplied no expected values")
+            )
+        if undeclared and status != "error":
+            status = "fail"
+            note = (
+                f"the block writes {len(undeclared)} field(s) its output schema does not declare "
+                f"({', '.join(undeclared[:8])}), so Guardian refuses the document; " + note
             )
 
         results.append(
@@ -384,6 +469,8 @@ def run(
             "python_engine": bool(engine is not None and hasattr(engine, "calculate")),
             "guardian_block": block if has_block else "",
             "three_way": sum(1 for r in results if r.expected and r.python and r.guardian),
+            "output_schema": schema_iri if output_schema is not None else "",
+            "undeclared_fields": undeclared_by_fixture,
             "formula_audit": formula_audit,
             "formula_audit_max_delta_pct": max(
                 (abs(f.get("ef_delta_pct", 0.0)) for f in formula_audit), default=0.0
