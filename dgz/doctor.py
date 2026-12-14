@@ -111,7 +111,7 @@ def guardian_session(gdn: Optional[str]) -> Dict[str, Any]:
     if not gdn:
         return _check("Guardian session", True, False, "no gdn command to ask",
                       "install gdn first (see the gdn command check), then run `gdn login`", url=None)
-    code, out, _err = run([gdn, "whoami"])
+    code, out, err = run([gdn, "whoami"])
     url = None
     try:
         data = json.loads(out)
@@ -123,6 +123,14 @@ def guardian_session(gdn: Optional[str]) -> Dict[str, Any]:
     if code == 0:
         return _check("Guardian session", True, True,
                       "logged in" + (" to %s" % url if url else ""), url=url)
+    if code == 3:  # gdn's EXIT_UNAVAILABLE: the instance did not answer at all, so a login will not help
+        said = (err or out).strip().splitlines()
+        return _check("Guardian session", True, False,
+                      "`gdn whoami` exited 3: the Guardian instance could not be reached"
+                      + (" (%s)" % said[0][:160] if said else ""),
+                      "start Guardian (a local Docker install: Docker running, then `docker compose start` in "
+                      "the Guardian folder), or point gdn at the right instance with `gdn login --url <URL>`",
+                      url=None)
     return _check("Guardian session", True, False, "`gdn whoami` exited %d: not logged in" % code,
                   "run `gdn login` (Managed Guardian Service), or `gdn login --url <your Guardian URL>`",
                   url=None)

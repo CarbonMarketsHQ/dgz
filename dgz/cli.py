@@ -177,7 +177,8 @@ def stage_calc(pkg: Package, args) -> Stage:
 def stage_parity(pkg: Package, args) -> Stage:
     from . import parity
 
-    return parity.run(pkg, stage_id="S4", block=getattr(args, "block", "pp_er_calcs"))
+    return parity.run(pkg, stage_id="S4", block=getattr(args, "block", "pp_er_calcs"),
+                      bundle=getattr(args, "bundle", None))
 
 
 def stage_schemas(pkg: Package, args) -> Stage:

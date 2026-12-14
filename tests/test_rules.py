@@ -354,6 +354,18 @@ def test_Z001_quiet_on_a_two_candidate_default(tmp_path):
     assert lint.rule_z001(make_bundle(tmp_path, EMPTY, [clb("calc", "const ef = firstNumber(d.a, 0);")])) == []
 
 
+def test_Z001_quiet_on_a_reduce_whose_initial_value_is_zero(tmp_path):
+    # The 0 is reduce's initial value; num() has its own arguments.
+    code = "const total = rows.reduce((s, v) => s + num({ v }, 'value', 'rows'), 0);"
+    assert lint.rule_z001(make_bundle(tmp_path, EMPTY, [clb("calc", code)])) == []
+
+
+def test_Z001_fires_on_a_chain_with_a_nested_call(tmp_path):
+    code = "const ef = firstNumber(d.a, pick(d.b, 1), 0);"
+    found = lint.rule_z001(make_bundle(tmp_path, EMPTY, [clb("calc", code)]))
+    assert found[0].data["chains"] == ["firstNumber(… 3 candidates … , 0)"]
+
+
 # --------------------------------------------------------------------------- B001
 
 COND_SCHEMA = {"#app": ("Applicability", obj(cond_3_2_7=field(

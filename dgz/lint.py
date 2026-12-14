@@ -1784,9 +1784,31 @@ def rule_k001(b: Bundle) -> List[LintFinding]:
     return out
 
 
-_FALLBACK_ZERO = re.compile(
-    r"\b(firstNumber|firstValue|coalesce|num)\s*\(([^;]{0,900}?)\)\s*;", re.S
-)
+_FALLBACK_CALL = re.compile(r"\b(firstNumber|firstValue|coalesce|num)\s*\(")
+
+
+def _call_args(src: str, open_paren: int) -> Optional[List[str]]:
+    """The top-level arguments of the call whose `(` sits at `open_paren`.
+
+    Brackets are balanced, so `num({ v }, ...)` inside `xs.reduce(..., 0)` keeps its
+    own arguments and the reduce's initial 0 is not read as the chain's last
+    resort. Strings and comments are already blanked by strip_js_noise. None when
+    the call does not close within 4000 characters.
+    """
+    depth, start, args = 0, open_paren + 1, []
+    for i in range(open_paren, min(len(src), open_paren + 4000)):
+        ch = src[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append(src[start:i])
+                return [a.strip() for a in args]
+        elif ch == "," and depth == 1:
+            args.append(src[start:i])
+            start = i + 1
+    return None
 
 
 def rule_z001(b: Bundle) -> List[LintFinding]:
@@ -1799,8 +1821,10 @@ def rule_z001(b: Bundle) -> List[LintFinding]:
         tag = blk.get("tag") or blk.get("id") or "?"
         src = strip_js_noise(code)
         hits: List[str] = []
-        for fn, args in _FALLBACK_ZERO.findall(src):
-            parts = [a.strip() for a in args.split(",")]
+        for m in _FALLBACK_CALL.finditer(src):
+            fn, parts = m.group(1), _call_args(src, m.end() - 1)
+            if not parts:
+                continue
             # One or two candidates is a default; a long chain ending in 0 is a
             # search that gave up, and the caller cannot tell the two apart.
             if len(parts) >= 3 and parts[-1] in ("0", "0.0"):
